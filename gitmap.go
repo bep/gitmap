@@ -112,18 +112,31 @@ func Map(opts Options) (*GitRepo, error) {
 	cdUp := strings.TrimSpace(string(out))
 	topLevelPath := filepath.ToSlash(filepath.Join(absRepoPath, cdUp))
 
-	gitLogArgs := strings.Fields(fmt.Sprintf(
-		`--name-only --no-merges --format=format:%%x1e%%H%%x1f%%h%%x1f%%s%%x1f%%aN%%x1f%%aE%%x1f%%ai%%x1f%%ci%%x1f%%b%%x1d %s`,
-		opts.Revision,
-	))
+	if opts.Revision != "" && (strings.HasPrefix(opts.Revision, "-") || strings.ContainsAny(opts.Revision, " \t\r\n")) {
+		return nil, fmt.Errorf("invalid revision %q", opts.Revision)
+	}
 
-	gitLogArgs = append([]string{"-c", "diff.renames=0", "-c", "log.showSignature=0", "-C", opts.Repository, "log"}, gitLogArgs...)
+	gitLogArgs := []string{
+		"-c", "diff.renames=0",
+		"-c", "log.showSignature=0",
+		"-C", opts.Repository,
+		"log",
+		"--name-only",
+		"--no-merges",
+		"--format=format:%x1e%H%x1f%h%x1f%s%x1f%aN%x1f%aE%x1f%ai%x1f%ci%x1f%b%x1d",
+	}
+	if opts.Revision != "" {
+		gitLogArgs = append(gitLogArgs, "--end-of-options", opts.Revision, "--")
+	}
 	out, err = git(opts, gitLogArgs...)
 	if err != nil {
 		return nil, err
 	}
 
 	entriesStr := strings.Trim(out, "\n\x1e'")
+	if entriesStr == "" {
+		return &GitRepo{Files: m, TopLevelAbsPath: topLevelPath}, nil
+	}
 	entries := strings.SplitSeq(entriesStr, "\x1e")
 
 	for e := range entries {

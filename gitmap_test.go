@@ -8,6 +8,7 @@ package gitmap
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -305,6 +306,26 @@ func TestGitRevisionNotFound(t *testing.T) {
 	if err == nil || gi != nil {
 		t.Fatal("Invalid error handling", err)
 	}
+}
+
+func TestGitRevisionRejectsFlagsAndWhitespace(t *testing.T) {
+	c := qt.New(t)
+	outFile := filepath.Join(t.TempDir(), "should-not-exist")
+
+	for _, rev := range []string{
+		"--output=" + outFile + " HEAD",
+		"--output=" + outFile,
+		"-n1",
+		"HEAD --output=" + outFile,
+		"HEAD\n--output=" + outFile,
+	} {
+		gr, err := Map(Options{Repository: repository, Revision: rev})
+		c.Assert(err, qt.IsNotNil, qt.Commentf("rev=%q", rev))
+		c.Assert(gr, qt.IsNil)
+	}
+
+	_, err := os.Stat(outFile)
+	c.Assert(os.IsNotExist(err), qt.IsTrue)
 }
 
 func TestGitRepoNotFound(t *testing.T) {
